@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Absensi Canola Space</title>
+<style>
+:root{--brown:#5b3a24;--soft:#f6efe8;--line:#dccbbd}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#fff;color:#2e1f15}
+header{background:var(--brown);color:#fff;padding:20px;text-align:center}h1{margin:0;font-size:1.4rem}#clock{font-size:1.1rem;margin-top:6px}
+main{max-width:420px;margin:auto;padding:16px;display:grid;gap:12px}
+select,button{font:inherit;padding:14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:inherit;width:100%}
+.types{display:flex;gap:8px}.types button[aria-pressed=true],#go{background:var(--brown);color:#fff}
+video{width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--soft);border-radius:14px;transform:scaleX(-1)}
+img{width:100%;border-radius:14px}button:disabled{opacity:.4}#msg{padding:12px;border-radius:10px;background:var(--soft)}#msg:empty{display:none}
+</style></head><body>
+<header><h1>Canola Space</h1><div id="clock">Memuat waktu…</div></header>
+<main>
+<select id="emp" aria-label="Nama karyawan"><option value="">Pilih nama Anda</option></select>
+<div class="types"><button data-t="MASUK" aria-pressed="true">MASUK</button><button data-t="PULANG" aria-pressed="false">PULANG</button></div>
+<video id="cam" autoplay playsinline muted></video>
+<button id="go" disabled>AMBIL FOTO &amp; ABSEN</button>
+<div id="msg" role="status"></div>
+<img id="shot" alt="Foto bukti absensi" hidden>
+</main>
+<script>
+const API = 'TEMPEL_URL_WEB_APP_DI_SINI';
+const key = new URLSearchParams(location.search).get('k');
+const $ = id => document.getElementById(id);
+let type = 'MASUK', offset = null, ready = false, busy = false;
+const serverNow = () => new Date(performance.now() + offset);
+const text = d => d.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'medium' }) + ' WIB';
+const update = () => $('go').disabled = busy || !ready || !$('emp').value;
+async function api(body) {
+  const r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ key, ...body }) })).json();
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
+}
+async function sync() {
+  const d = await api({ action: 'init' });
+  offset = d.now - performance.now();
+  return d;
+}
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  type = b.dataset.t;
+  document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+$('emp').onchange = update;
+$('go').onclick = async () => {
+  busy = true; update(); $('msg').textContent = 'Mengirim…';
+  const id = $('emp').value, t = type;
+  try {
+    await sync();
+    const v = $('cam'), c = document.createElement('canvas');
+    if (!v.videoWidth) throw new Error('Kamera belum siap');
+    c.width = 720; c.height = Math.round(720 * v.videoHeight / v.videoWidth);
+    const g = c.getContext('2d');
+    g.drawImage(v, 0, 0, c.width, c.height);
+    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(0, c.height - 90, c.width, 90);
+    g.fillStyle = '#fff'; g.font = '28px sans-serif';
+    g.fillText($('emp').selectedOptions[0].text + ' - ' + t, 20, c.height - 52);
+    g.fillText(text(serverNow()), 20, c.height - 16);
+    const photo = c.toDataURL('image/jpeg', .8);
+    $('shot').src = photo; $('shot').hidden = false;
+    $('msg').textContent = (await api({ action: 'absen', id, type: t, photo })).message;
+  } catch (e) { $('msg').textContent = 'Gagal: ' + e.message; }
+  busy = false; update();
+};
+(async () => {
+  try {
+    (await sync()).employees.forEach(e => $('emp').add(new Option(e.name, e.id)));
+    setInterval(() => $('clock').textContent = text(serverNow()), 1000);
+    $('cam').srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    ready = true; update();
+  } catch (e) { $('msg').textContent = 'Tidak bisa melanjutkan: ' + e.message + '. Pastikan izin kamera aktif.'; }
+})();
+</script></body></html>
