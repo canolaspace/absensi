@@ -68,6 +68,11 @@ $('go').onclick = async () => {
     setInterval(() => $('clock').textContent = text(serverNow()), 1000);
     $('cam').srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
     ready = true; update();
-  } catch (e) { $('msg').textContent = 'Tidak bisa melanjutkan: ' + e.message + '. Pastikan izin kamera aktif.'; }
+  } catch (e) {
+    $('msg').textContent = (offset === null ? 'Gagal tersambung ke server: ' : 'Kamera gagal: ') + e.message + ' (versi 2) ';
+    const a = document.createElement('a');
+    a.href = API; a.target = '_blank'; a.textContent = 'Tes server';
+    $('msg').append(a);
+  }
 })();
 </script></body></html>
